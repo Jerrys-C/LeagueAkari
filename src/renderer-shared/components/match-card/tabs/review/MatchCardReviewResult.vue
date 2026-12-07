@@ -30,6 +30,24 @@
       </template>
     </div>
 
+    <!-- phases -->
+    <div
+      v-if="response.result.phases.length"
+      class="bg-la-tint/5 border-la-line/10 rounded border border-solid p-2"
+    >
+      <div class="mb-1 text-sm font-bold">{{ t('matchCard.reviewTab.phases.title') }}</div>
+      <div
+        v-for="phase of response.result.phases"
+        :key="phase.phase"
+        class="flex gap-2 py-1 text-xs leading-5"
+      >
+        <span class="text-la-fg/50 w-14 shrink-0">
+          {{ t(`matchCard.reviewTab.phases.${phase.phase}`) }}
+        </span>
+        <span class="text-la-fg/80 min-w-0 flex-1">{{ phase.summary }}</span>
+      </div>
+    </div>
+
     <!-- key moments -->
     <div
       v-if="response.result.keyMoments.length"

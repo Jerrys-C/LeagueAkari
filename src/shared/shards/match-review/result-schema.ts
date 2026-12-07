@@ -1,6 +1,11 @@
 import { z } from 'zod'
 
-import { MATCH_REVIEW_DIMENSIONS, type MatchReviewDimension, type MatchReviewResult } from './types'
+import {
+  MATCH_REVIEW_DIMENSIONS,
+  MATCH_REVIEW_PHASES,
+  type MatchReviewDimension,
+  type MatchReviewResult
+} from './types'
 
 const score = z.coerce
   .number()
@@ -56,12 +61,28 @@ const keyMomentSchema = z.object({
   confidence: z.enum(['high', 'medium', 'low']).catch('medium')
 })
 
+const phaseSchema = z.object({
+  phase: z.enum(MATCH_REVIEW_PHASES),
+  summary: z.coerce.string()
+})
+
 /**
  * 模型输出的结构校验。模型偶尔会输出字符串形式的数字或缺少可选字段，这里尽量宽松地纠正
  */
 export const matchReviewResultSchema: z.ZodType<MatchReviewResult> = z.object({
   summary: z.coerce.string(),
   decidingFactors: textList,
+  // 逐项校验，丢弃无法识别的阶段而不是整体失败
+  phases: z
+    .array(z.unknown())
+    .catch([])
+    .transform((items) =>
+      items.flatMap((item) => {
+        const parsed = phaseSchema.safeParse(item)
+
+        return parsed.success && parsed.data.summary.trim() ? [parsed.data] : []
+      })
+    ),
   keyMoments: z.array(keyMomentSchema).catch([]),
   players: z.array(playerResultSchema)
 })
@@ -70,7 +91,8 @@ export const matchReviewResultSchema: z.ZodType<MatchReviewResult> = z.object({
  * 从模型的文本输出中取出 JSON。兼容 ```json 代码块包裹的情况
  */
 export function extractJsonObject(text: string): unknown {
-  const trimmed = text.trim()
+  // 部分推理模型（如通过 Ollama 部署的模型）会把思考过程以 <think> 标签放在正文中
+  const trimmed = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed)
   const candidate = fenced ? fenced[1].trim() : trimmed
 

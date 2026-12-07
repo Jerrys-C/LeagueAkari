@@ -16,6 +16,16 @@ export class MatchReviewSettings {
    */
   selectedTargets: MatchReviewTarget[] = []
 
+  /**
+   * 替换内置复盘指导的自定义文本，null 表示使用内置版本
+   */
+  customGuidance: string | null = null
+
+  /**
+   * 追加在复盘指导之后的个人要求
+   */
+  additionalInstructions = ''
+
   constructor() {
     makeAutoObservable(this, {
       providers: observableRef,

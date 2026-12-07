@@ -220,8 +220,20 @@ matchCard:
     errors:
       requestFailed: 'Request failed: {{reason}}'
       invalidResponse: The model output could not be parsed. Retry or try another model
-      outputTruncated: The model output hit its length limit and was cut off. Narrow the review scope or use a model with a higher output limit
+      outputTruncated: The model output hit its length limit and was cut off. Increase max_tokens in the model parameters or narrow the review scope
+      timeout: 'Timed out ({{reason}}). Increase the timeout in the model parameters under Settings → Match History Tabs → AI Review'
       unknown: 'Generation failed: {{reason}}'
+    progress:
+      waiting: '{{elapsed}}s elapsed, waiting for the model…'
+      reasoning_one: '{{elapsed}}s elapsed, the model is thinking ({{count}} character)'
+      reasoning_other: '{{elapsed}}s elapsed, the model is thinking ({{count}} characters)'
+      writing_one: '{{elapsed}}s elapsed, writing ({{count}} character)'
+      writing_other: '{{elapsed}}s elapsed, writing ({{count}} characters)'
+    phases:
+      title: Course of the Game
+      laning: Laning
+      mid: Mid Game
+      late: Late Game
   eventsTab:
     start: Game Start
     end: Game End

@@ -9,7 +9,9 @@ import { shallowReactive } from 'vue'
 export const useMatchReviewStore = defineStore('shard:match-review-renderer', () => {
   const settings = shallowReactive({
     providers: [] as MatchReviewProvider[],
-    selectedTargets: [] as MatchReviewTarget[]
+    selectedTargets: [] as MatchReviewTarget[],
+    customGuidance: null as string | null,
+    additionalInstructions: ''
   })
 
   const state = shallowReactive({

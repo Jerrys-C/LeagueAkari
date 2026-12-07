@@ -8,9 +8,11 @@ import type {
   MatchReviewSide,
   MatchReviewSpecialEvent
 } from '../types'
-import { type MapPosition, classifyZone, distance } from './map-zone'
+import { type MapPosition, classifyZone, distance, mapDepth } from './map-zone'
+import { type PositioningContext, findAwayPlayers } from './positioning'
 import {
   type NormalizedTimeline,
+  type TimelineDamageDetail,
   type TimelineEvent,
   type TimelineFrame,
   frameAfter,
@@ -29,6 +31,7 @@ const ISOLATION_WINDOW_MS = 15_000
 const ISOLATION_DISTANCE = 3000
 
 const FOLLOW_UP_WINDOW_MS = 90_000
+const TEAMFIGHT_MIN_PARTICIPANTS = 4
 const OBJECTIVE_DEATH_WINDOW_MS = 60_000
 const MAX_DAMAGE_SOURCES = 4
 
@@ -37,6 +40,9 @@ export interface ReviewEventContext {
   focusTeamId: number
   timeline: NormalizedTimeline
   teamIdOf: (participantId: number) => number | null
+
+  /** 所有玩家的 participantId，用于找出不在场的玩家 */
+  participantIds: number[]
 }
 
 type EventsResult = Pick<
@@ -131,6 +137,18 @@ export function buildReviewEvents(context: ReviewEventContext): EventsResult {
   }
 
   const killEvents = events.filter((event) => event.type === 'CHAMPION_KILL' && event.victimId)
+  const positioning: PositioningContext = { mapId, frames, killEvents, teamIdOf }
+
+  // 返回不在 presentIds 中的双方玩家当时所在位置
+  const awayAt = (timestamp: number, position: MapPosition | null, presentIds: Set<number>) => {
+    const absent = context.participantIds.filter((id) => !presentIds.has(id))
+    const away = findAwayPlayers(positioning, timestamp, position, absent)
+
+    return {
+      allyAway: away.filter((p) => sideOfParticipant(p.id) === 'ally'),
+      enemyAway: away.filter((p) => sideOfParticipant(p.id) === 'enemy')
+    }
+  }
 
   // objectives & buildings
   const objectives: MatchReviewObjective[] = []
@@ -141,6 +159,11 @@ export function buildReviewEvents(context: ReviewEventContext): EventsResult {
     if (event.type === 'ELITE_MONSTER_KILL') {
       const side = sideOfTeam(event.killerTeamId) ?? sideOfParticipant(event.killerId)
       const type = event.monsterSubType || event.monsterType || 'UNKNOWN'
+      const present = new Set(
+        [event.killerId, ...(event.assistingParticipantIds ?? [])].filter((id): id is number =>
+          Boolean(id && id > 0)
+        )
+      )
       const recentDeaths = killEvents.filter(
         (kill) =>
           kill.timestamp <= event.timestamp &&
@@ -156,7 +179,8 @@ export function buildReviewEvents(context: ReviewEventContext): EventsResult {
         allyDeathsBefore: recentDeaths.filter((k) => sideOfParticipant(k.victimId) === 'ally')
           .length,
         enemyDeathsBefore: recentDeaths.filter((k) => sideOfParticipant(k.victimId) === 'enemy')
-          .length
+          .length,
+        ...awayAt(event.timestamp, event.position ?? null, present)
       })
 
       followUpSources.push({ timestamp: event.timestamp, side, what: type })
@@ -243,11 +267,14 @@ export function buildReviewEvents(context: ReviewEventContext): EventsResult {
       fightIdByKill.set(kill, id)
     }
 
+    const center = centroid(group)
+
     fights.push({
       id,
       startMinute: toMinute(start),
       endMinute: toMinute(end),
-      zone: classifyZone(centroid(group), focusTeamId, mapId),
+      zone: classifyZone(center, focusTeamId, mapId),
+      depth: mapDepth(center, focusTeamId, mapId),
       allyParticipants: [...participants].filter((p) => sideOfParticipant(p) === 'ally'),
       enemyParticipants: [...participants].filter((p) => sideOfParticipant(p) === 'enemy'),
       allyDeaths,
@@ -263,7 +290,11 @@ export function buildReviewEvents(context: ReviewEventContext): EventsResult {
         .filter((s) => s.timestamp > end && s.timestamp <= end + FOLLOW_UP_WINDOW_MS)
         .map((s) => ({ minute: toMinute(s.timestamp), side: s.side, what: s.what })),
       goldDiffBefore: teamDiffAt(frameBefore(frames, start))?.gold ?? null,
-      goldDiffAfter: teamDiffAt(frameAfter(frames, end))?.gold ?? null
+      goldDiffAfter: teamDiffAt(frameAfter(frames, end))?.gold ?? null,
+      // 小规模冲突里其他人本来就在各自线上，只为团战列出不在场的玩家
+      ...(participants.size >= TEAMFIGHT_MIN_PARTICIPANTS
+        ? awayAt(start, center, participants)
+        : { allyAway: [], enemyAway: [] })
     })
   }
 
@@ -290,11 +321,15 @@ export function buildReviewEvents(context: ReviewEventContext): EventsResult {
       victimId,
       assistIds: kill.assistingParticipantIds ?? [],
       zone: victimTeamId ? classifyZone(kill.position, victimTeamId, mapId) : null,
+      depth: victimTeamId ? mapDepth(kill.position, victimTeamId, mapId) : null,
       bounty: kill.bounty ?? null,
       shutdownBounty: kill.shutdownBounty ? kill.shutdownBounty : null,
       victimIsolated: !teammateNearby,
       fightId: fightIdByKill.get(kill) ?? null,
-      damageReceived: summarizeDamage(kill)
+      damageReceived: summarizeDamage(kill.victimDamageReceived),
+      victimDamageDealt: summarizeDamage(
+        kill.victimDamageDealt?.filter((detail) => detail.participantId > 0)
+      )
     }
   })
 
@@ -348,14 +383,16 @@ export function buildReviewEvents(context: ReviewEventContext): EventsResult {
   }
 }
 
-function summarizeDamage(kill: TimelineEvent): MatchReviewDamageSource[] | null {
-  if (!kill.victimDamageReceived) {
+function summarizeDamage(
+  details: TimelineDamageDetail[] | undefined
+): MatchReviewDamageSource[] | null {
+  if (!details) {
     return null
   }
 
   const totals = new Map<number | string, number>()
 
-  for (const detail of kill.victimDamageReceived) {
+  for (const detail of details) {
     const source = detail.participantId > 0 ? detail.participantId : detail.type || detail.name
     const damage = detail.physicalDamage + detail.magicDamage + detail.trueDamage
 

@@ -218,8 +218,18 @@ matchCard:
     errors:
       requestFailed: '请求失败：{{reason}}'
       invalidResponse: 模型返回的内容无法解析，请重试或更换模型
-      outputTruncated: 模型输出超出了长度上限被截断。可以缩小复盘范围，或更换输出上限更高的模型
+      outputTruncated: 模型输出超出了长度上限被截断。可以在模型参数中调大 max_tokens，或缩小复盘范围
+      timeout: '等待超时（{{reason}}）。可以在 设置 → 战绩页面 → AI 复盘 的模型参数中调大超时时间'
       unknown: '生成失败：{{reason}}'
+    progress:
+      waiting: '已等待 {{elapsed}} 秒，等待模型响应…'
+      reasoning_other: '已用时 {{elapsed}} 秒，模型思考中（{{count}} 字）'
+      writing_other: '已用时 {{elapsed}} 秒，正在输出（{{count}} 字）'
+    phases:
+      title: 局势演变
+      laning: 对线期
+      mid: 中期
+      late: 后期
   eventsTab:
     start: 开始游戏
     end: 结束游戏

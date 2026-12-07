@@ -209,6 +209,38 @@ settings:
         clear: Clear
         remove: Remove
         removeConfirm: 'Remove provider "{{name}}" and its API key?'
+        modelParams: Parameters
+      params:
+        title: 'Request parameters for {{model}}'
+        notSent: Not sent
+        temperature: Lower is more consistent. Reasoning models (o-series, GPT-5, etc.) usually reject it; clear to omit
+        maxTokens: Maximum output length. Reviewing all players needs long output; 8192 or more is recommended
+        reasoningEffort: Reasoning depth, only for models that support it. Higher is slower and costs more
+        jsonMode: Ask the model to output JSON
+        jsonModes:
+          auto: Auto (drop if unsupported)
+          on: Always send
+          off: Don't send
+        timeoutLabel: Timeout (seconds)
+        timeout: Maximum wait for the whole request (30-3600 seconds). Reasoning models may need several minutes for a full game; increase it if requests time out
+        stream: Stream the response. Data keeps arriving while the model works, so progress can be shown and proxies do not drop an idle connection. Turn off if a provider does not support it
+        extraBodyLabel: Extra request body (JSON)
+        extraBody: Merged into the request body as-is, for provider-specific options such as enable_thinking or thinking
+        extraBodyNotObject: Must be a JSON object
+        reset: Reset to Default
+      prompt:
+        additional:
+          label: Additional Instructions
+          description: Personal instructions appended to the prompt, such as "score more strictly" or "focus on jungle tempo". They keep working when the built-in prompt is updated
+          placeholder: 'e.g. Focus on my laning and teamfight positioning, keep suggestions specific'
+        guidance:
+          label: Custom Review Guidance
+          description: Replace the built-in analysis method, responsibility rules and scoring scale. The data reference and output format are always appended so the result can be parsed
+          restore: Restore Default
+        fixed:
+          show: Show fixed part
+          hide: Hide fixed part
+          description: The following is always appended to the prompt and cannot be changed
   ongoingGame:
     title: Ongoing Game
     titleCommon: Ongoing Game

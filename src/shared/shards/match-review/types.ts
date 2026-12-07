@@ -50,6 +50,20 @@ export interface MatchReviewVisionTimeline {
   wardsKilled: [number, number, number]
 }
 
+/**
+ * 对线期某一分钟的换血：[分钟, 本人对英雄伤害, 对位对英雄伤害, 本人血量%, 对位血量%]
+ */
+export type MatchReviewLaneTrade = [number, number, number, number, number]
+
+/**
+ * 战斗或资源发生时不在场的玩家。zone 以该玩家自己的视角描述；dead 表示可能还在等待复活
+ */
+export interface MatchReviewAwayPlayer {
+  id: number
+  zone: MatchReviewZone | null
+  dead: boolean
+}
+
 export interface MatchReviewPlayerInput {
   participantId: number
 
@@ -110,6 +124,15 @@ export interface MatchReviewPlayerInput {
   skillOrder: string | null
   vision: MatchReviewVisionTimeline | null
   turretPlates: number | null
+
+  /** 按分钟位置采样得到的移动轨迹，例如 "0 own-base, 1 top-lane, 6 top-river"（仅召唤师峡谷） */
+  movement: string | null
+
+  /** 对线期换血（仅 SGP 且有对位时） */
+  laneTrades: MatchReviewLaneTrade[] | null
+
+  /** 手上未花费金币较多的时刻 [分钟, 金币] */
+  heldGold: [number, number][]
 }
 
 export interface MatchReviewTeamInput {
@@ -155,8 +178,14 @@ export interface MatchReviewKill {
   /** 所属的战斗编号，单次击杀为空 */
   fightId: number | null
 
+  /** 以被击杀者视角的纵深，0 为己方泉水，1 为敌方泉水（仅召唤师峡谷） */
+  depth: number | null
+
   /** 被击杀者死前承受伤害的主要来源（仅 SGP） */
   damageReceived: MatchReviewDamageSource[] | null
+
+  /** 被击杀者死前对各英雄造成的伤害，用于判断是否打出了交换（仅 SGP） */
+  victimDamageDealt: MatchReviewDamageSource[] | null
 }
 
 export interface MatchReviewFight {
@@ -166,6 +195,7 @@ export interface MatchReviewFight {
 
   /** 以我方视角描述 */
   zone: MatchReviewZone | null
+  depth: number | null
   allyParticipants: number[]
   enemyParticipants: number[]
 
@@ -179,6 +209,10 @@ export interface MatchReviewFight {
   followUp: { minute: number; side: MatchReviewSide | null; what: string }[]
   goldDiffBefore: number | null
   goldDiffAfter: number | null
+
+  /** 未参战的玩家当时所在位置 */
+  allyAway: MatchReviewAwayPlayer[]
+  enemyAway: MatchReviewAwayPlayer[]
 }
 
 export interface MatchReviewObjective {
@@ -191,6 +225,10 @@ export interface MatchReviewObjective {
   /** 拿下资源前 60 秒内双方的阵亡数 */
   allyDeathsBefore: number
   enemyDeathsBefore: number
+
+  /** 资源被拿下时远离资源点的玩家 */
+  allyAway: MatchReviewAwayPlayer[]
+  enemyAway: MatchReviewAwayPlayer[]
 }
 
 export interface MatchReviewBuilding {
@@ -251,6 +289,91 @@ export interface MatchReviewProvider {
   name: string
   baseUrl: string
   models: string[]
+
+  /**
+   * 按模型名称保存的请求参数。没有条目的模型使用默认参数
+   */
+  modelParams: Record<string, MatchReviewModelParams>
+}
+
+/**
+ * 推理深度，对应 OpenAI 兼容接口的 reasoning_effort
+ */
+export type MatchReviewReasoningEffort = 'minimal' | 'low' | 'medium' | 'high'
+
+export const MATCH_REVIEW_REASONING_EFFORTS: MatchReviewReasoningEffort[] = [
+  'minimal',
+  'low',
+  'medium',
+  'high'
+]
+
+/**
+ * auto: 发送 response_format，接口不支持时自动去掉；on: 始终发送；off: 不发送，只依靠提示词约束
+ */
+export type MatchReviewJsonMode = 'auto' | 'on' | 'off'
+
+export const MATCH_REVIEW_JSON_MODES: MatchReviewJsonMode[] = ['auto', 'on', 'off']
+
+/**
+ * 单个模型的请求参数。值为 null 时不发送该参数，使用服务端默认值
+ */
+export interface MatchReviewModelParams {
+  temperature: number | null
+  maxTokens: number | null
+  reasoningEffort: MatchReviewReasoningEffort | null
+  jsonMode: MatchReviewJsonMode
+
+  /**
+   * 流式接收。生成期间持续有数据返回，可以显示进度，也能避免代理或网关因长时间无响应断开连接
+   */
+  stream: boolean
+
+  /** 整个请求的最长等待时间 */
+  timeoutSeconds: number
+
+  /**
+   * 原样合并到请求体中的额外参数，用于各家特有的选项，例如 enable_thinking、thinking
+   */
+  extraBody: Record<string, unknown>
+}
+
+export const DEFAULT_MATCH_REVIEW_MODEL_PARAMS: MatchReviewModelParams = {
+  // 评分需要稳定，较低的温度能减少同一对局多次生成之间的差异。推理模型不支持时会自动去掉
+  temperature: 0.3,
+
+  // 复盘全部 10 名玩家时输出较长，部分服务默认的输出上限不够。超出模型上限时会自动去掉
+  maxTokens: 8192,
+  reasoningEffort: null,
+  jsonMode: 'auto',
+  stream: true,
+
+  // 推理模型分析一整局数据可能需要几分钟
+  timeoutSeconds: 600,
+  extraBody: {}
+}
+
+export function resolveMatchReviewModelParams(
+  provider: MatchReviewProvider,
+  model: string
+): MatchReviewModelParams {
+  return { ...DEFAULT_MATCH_REVIEW_MODEL_PARAMS, ...provider.modelParams[model] }
+}
+
+/**
+ * 复盘提示词的自定义设置
+ */
+export interface MatchReviewPromptSettings {
+  /**
+   * 替换内置的复盘指导（分析方法、归责与评分标准）。null 表示使用内置版本。
+   * 数据说明与输出格式始终由程序附加，保证结果可以被解析
+   */
+  customGuidance: string | null
+
+  /**
+   * 追加在指导之后的个人要求，例如更严格的评分或侧重某个位置
+   */
+  additionalInstructions: string
 }
 
 /**
@@ -305,6 +428,9 @@ export interface MatchReviewRequest {
 
   /** 忽略缓存，重新生成 */
   regenerate?: boolean
+
+  /** 由渲染进程生成，用于接收这次请求的进度事件 */
+  requestId?: string
 }
 
 export const MATCH_REVIEW_DIMENSIONS = [
@@ -351,11 +477,26 @@ export interface MatchReviewKeyMoment {
   confidence: MatchReviewConfidence
 }
 
+export const MATCH_REVIEW_PHASES = ['laning', 'mid', 'late'] as const
+
+export type MatchReviewPhaseName = (typeof MATCH_REVIEW_PHASES)[number]
+
+/**
+ * 某一阶段的局势分析：结合经济走势、战斗、阵亡位置与资源，说明这一阶段双方在地图上做了什么
+ */
+export interface MatchReviewPhase {
+  phase: MatchReviewPhaseName
+  summary: string
+}
+
 export interface MatchReviewResult {
   summary: string
 
   /** 决定胜负的主要因素 */
   decidingFactors: string[]
+
+  /** 按阶段的局势演变，按时间顺序 */
+  phases: MatchReviewPhase[]
   keyMoments: MatchReviewKeyMoment[]
   players: MatchReviewPlayerResult[]
 }
@@ -381,5 +522,19 @@ export const MATCH_REVIEW_ERROR_CODES = {
   notConfigured: 'match-review-not-configured',
   requestFailed: 'match-review-request-failed',
   invalidResponse: 'match-review-invalid-response',
-  outputTruncated: 'match-review-output-truncated'
+  outputTruncated: 'match-review-output-truncated',
+  timeout: 'match-review-timeout'
 } as const
+
+export const MATCH_REVIEW_MIN_TIMEOUT_SECONDS = 30
+
+export const MATCH_REVIEW_MAX_TIMEOUT_SECONDS = 3600
+
+/**
+ * 生成过程中主进程发送的进度事件
+ */
+export interface MatchReviewProgress {
+  requestId: string
+  reasoningChars: number
+  contentChars: number
+}

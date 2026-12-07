@@ -31,6 +31,8 @@
         {{ t('settings.matchHistory.aiReview.providers.empty') }}
       </div>
     </div>
+
+    <MatchReviewPromptSettings />
   </SettingsSection>
 </template>
 
@@ -48,6 +50,7 @@ import { useTranslation } from 'i18next-vue'
 import { NButton, NDropdown } from 'naive-ui'
 import { computed } from 'vue'
 
+import MatchReviewPromptSettings from './MatchReviewPromptSettings.vue'
 import MatchReviewProviderCard from './MatchReviewProviderCard.vue'
 
 const CUSTOM_PRESET_KEY = 'custom'
@@ -71,7 +74,8 @@ const addProvider = (key: string) => {
     id: crypto.randomUUID(),
     name: preset?.name ?? t('settings.matchHistory.aiReview.providers.customName'),
     baseUrl: preset?.baseUrl ?? '',
-    models: []
+    models: [],
+    modelParams: {}
   }
 
   matchReview.setProviders([...store.settings.providers, provider])

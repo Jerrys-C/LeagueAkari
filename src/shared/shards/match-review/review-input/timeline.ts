@@ -31,14 +31,17 @@ export interface TimelineEvent {
   killType?: string
   multiKillLength?: number
   name?: string
-  victimDamageReceived?: {
-    participantId: number
-    type: string
-    name: string
-    physicalDamage: number
-    magicDamage: number
-    trueDamage: number
-  }[]
+  victimDamageReceived?: TimelineDamageDetail[]
+  victimDamageDealt?: TimelineDamageDetail[]
+}
+
+export interface TimelineDamageDetail {
+  participantId: number
+  type: string
+  name: string
+  physicalDamage: number
+  magicDamage: number
+  trueDamage: number
 }
 
 export interface TimelineParticipantFrame {
@@ -49,6 +52,13 @@ export interface TimelineParticipantFrame {
   minionsKilled: number
   jungleMinionsKilled: number
   position?: MapPosition
+
+  /** LCU 与 SGP 都提供 */
+  currentGold?: number
+
+  /** 以下仅 SGP 详细时间线提供 */
+  championStats?: { health: number; healthMax: number }
+  damageStats?: { totalDamageDoneToChampions: number }
 }
 
 export interface TimelineFrame {
@@ -102,6 +112,21 @@ export function frameBefore(frames: TimelineFrame[], timestamp: number) {
     }
 
     result = frame
+  }
+
+  return result
+}
+
+/**
+ * 取时间上最接近 timestamp 的一帧。帧按分钟采样，与事件最多相差 30 秒
+ */
+export function frameNearest(frames: TimelineFrame[], timestamp: number) {
+  let result: TimelineFrame | null = null
+
+  for (const frame of frames) {
+    if (!result || Math.abs(frame.timestamp - timestamp) < Math.abs(result.timestamp - timestamp)) {
+      result = frame
+    }
   }
 
   return result

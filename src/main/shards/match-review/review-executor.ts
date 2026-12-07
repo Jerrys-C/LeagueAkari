@@ -1,33 +1,45 @@
 import {
   MATCH_REVIEW_ERROR_CODES,
   type MatchReviewCacheQuery,
+  type MatchReviewModelParams,
+  type MatchReviewProgress,
   type MatchReviewProvider,
   type MatchReviewRequest,
   type MatchReviewResponse,
   type MatchReviewResult,
+  buildMatchReviewMessages,
   extractJsonObject,
   matchReviewResultSchema,
+  resolveMatchReviewModelParams,
   toMatchReviewTargetKey
 } from '@shared/shards/match-review'
 import { isAxiosError } from 'axios'
+import { createHash } from 'node:crypto'
+import { Readable } from 'node:stream'
 import LRUMap from 'quick-lru'
 
 import { AkariIpcError } from '../ipc'
 import type { MatchReviewApiKeyLoader } from './api-key-loader'
 import {
+  type CompletionRequestBody,
+  adaptCompletionRequestBody,
+  buildCompletionRequestBody
+} from './completion-request'
+import {
+  type CompletionStreamProgress,
+  readCompletionStream,
+  readErrorBody
+} from './completion-stream'
+import {
   MATCH_REVIEW_CACHE_MAX_SIZE,
   MATCH_REVIEW_LIST_MODELS_TIMEOUT_MS,
-  MATCH_REVIEW_REQUEST_TIMEOUT_MS,
+  MATCH_REVIEW_MAX_REQUEST_ADAPTATIONS,
+  MATCH_REVIEW_PROGRESS_INTERVAL_MS,
   type MatchReviewMainContext
 } from './context'
-import { type ChatMessage, buildMatchReviewMessages } from './prompt'
 
 interface ModelListResponse {
   data?: { id?: string }[]
-}
-
-interface ChatCompletionResponse {
-  choices?: { message?: { content?: string | null }; finish_reason?: string | null }[]
 }
 
 function normalizeBaseUrl(baseUrl: string) {
@@ -49,6 +61,17 @@ function describeRequestError(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
 
+/**
+ * 流式请求出错时，响应体是尚未读取的流。读出来以便拿到供应商返回的错误信息
+ */
+async function materializeErrorBody(error: unknown) {
+  const response = isAxiosError(error) ? error.response : undefined
+
+  if (response?.data instanceof Readable) {
+    response.data = await readErrorBody(response.data).catch(() => null)
+  }
+}
+
 function authHeaders(apiKey: string | null): Record<string, string> {
   return apiKey ? { Authorization: `Bearer ${apiKey}` } : {}
 }
@@ -63,6 +86,11 @@ export class MatchReviewExecutor {
   })
 
   private readonly _pending = new Map<string, Promise<MatchReviewResponse>>()
+
+  /**
+   * 每个模型被接口拒绝过的参数对应的错误信息。之后的请求直接按这些信息调整，避免每次都先失败一次
+   */
+  private readonly _learnedRejections = new Map<string, string[]>()
 
   constructor(
     private readonly _context: MatchReviewMainContext,
@@ -158,12 +186,20 @@ export class MatchReviewExecutor {
     )
 
     const startedAt = Date.now()
-    const messages = buildMatchReviewMessages(request.input, request.locale)
+    const params = resolveMatchReviewModelParams(provider, model)
+    const messages = buildMatchReviewMessages(request.input, request.locale, this._promptSettings())
     const promptLength = messages.reduce((sum, message) => sum + message.content.length, 0)
 
     logger.info(`Match review prompt length: ${promptLength} characters`)
 
-    const content = await this._requestCompletion(baseUrl, model, apiKey, messages)
+    const content = await this._requestCompletion({
+      baseUrl,
+      apiKey,
+      learnKey: `${provider.id}::${model}`,
+      body: buildCompletionRequestBody(model, messages, params),
+      params,
+      onProgress: this._progressReporter(request.requestId)
+    })
     const allIds = new Set(request.input.players.map((p) => p.participantId))
     const result = this._parseResult(content, targetIds, allIds)
 
@@ -188,57 +224,83 @@ export class MatchReviewExecutor {
     return response
   }
 
-  private async _requestCompletion(
-    baseUrl: string,
-    model: string,
-    apiKey: string | null,
-    messages: ChatMessage[]
-  ) {
-    const send = (useJsonMode: boolean) => {
-      return this._context.httpClient.post<ChatCompletionResponse>(
-        `${baseUrl}/chat/completions`,
-        {
-          model,
-          messages,
-          temperature: 0.3,
-          stream: false,
-          ...(useJsonMode ? { response_format: { type: 'json_object' } } : {})
-        },
-        {
-          timeout: MATCH_REVIEW_REQUEST_TIMEOUT_MS,
-          headers: authHeaders(apiKey)
-        }
-      )
+  private async _requestCompletion(options: {
+    baseUrl: string
+    apiKey: string | null
+    learnKey: string
+    body: CompletionRequestBody
+    params: MatchReviewModelParams
+    onProgress?: (progress: CompletionStreamProgress) => void
+  }) {
+    const { logger, httpClient } = this._context
+    const { baseUrl, apiKey, learnKey, params } = options
+    const learned = this._learnedRejections.get(learnKey) ?? []
+    let body = options.body
+
+    for (const message of learned) {
+      body = adaptCompletionRequestBody(body, message, params)?.body ?? body
+    }
+
+    // 超时覆盖整个请求，包括流式读取的过程
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), params.timeoutSeconds * 1000)
+
+    const send = (requestBody: CompletionRequestBody) => {
+      return httpClient.post<Readable>(`${baseUrl}/chat/completions`, requestBody, {
+        responseType: 'stream',
+        signal: controller.signal,
+        headers: authHeaders(apiKey)
+      })
     }
 
     try {
-      let response
+      let response: Awaited<ReturnType<typeof send>> | null = null
 
-      try {
-        response = await send(true)
-      } catch (error) {
-        // 部分兼容实现不支持 response_format，去掉后重试一次，依靠提示词约束输出 JSON
-        const status = isAxiosError(error) ? error.response?.status : undefined
+      for (let attempt = 0; !response; attempt++) {
+        try {
+          response = await send(body)
+        } catch (error) {
+          await materializeErrorBody(error)
 
-        if (status !== 400 && status !== 422) {
-          throw error
+          // 兼容实现支持的参数各不相同，被拒绝时按错误信息调整参数后重试
+          const status = isAxiosError(error) ? error.response?.status : undefined
+
+          if (
+            (status !== 400 && status !== 422) ||
+            attempt >= MATCH_REVIEW_MAX_REQUEST_ADAPTATIONS
+          ) {
+            throw error
+          }
+
+          const message = describeRequestError(error)
+          const adaptation = adaptCompletionRequestBody(body, message, params)
+
+          if (!adaptation) {
+            throw error
+          }
+
+          logger.warn(`Request rejected (${message}), retrying: ${adaptation.description}`)
+          body = adaptation.body
+          this._learnedRejections.set(learnKey, [
+            ...(this._learnedRejections.get(learnKey) ?? []),
+            message
+          ])
         }
-
-        this._context.logger.warn(`JSON mode rejected with HTTP ${status}, retrying without it`)
-        response = await send(false)
       }
 
-      const choice = response.data.choices?.[0]
-      const content = choice?.message?.content
+      const { content, finishReason } = await readCompletionStream(
+        response.data,
+        options.onProgress
+      )
 
-      if (choice?.finish_reason === 'length') {
+      if (finishReason === 'length') {
         throw new AkariIpcError(
           'The model output was truncated by the output token limit',
           MATCH_REVIEW_ERROR_CODES.outputTruncated
         )
       }
 
-      if (!content) {
+      if (!content.trim()) {
         throw new AkariIpcError(
           'The model returned an empty response',
           MATCH_REVIEW_ERROR_CODES.invalidResponse
@@ -251,10 +313,21 @@ export class MatchReviewExecutor {
         throw error
       }
 
+      if (controller.signal.aborted) {
+        logger.warn(`Match review request timed out after ${params.timeoutSeconds}s`)
+
+        throw new AkariIpcError(
+          `Timed out after ${params.timeoutSeconds} seconds`,
+          MATCH_REVIEW_ERROR_CODES.timeout
+        )
+      }
+
       const message = describeRequestError(error)
-      this._context.logger.warn(`Match review request failed: ${message}`)
+      logger.warn(`Match review request failed: ${message}`)
 
       throw new AkariIpcError(message, MATCH_REVIEW_ERROR_CODES.requestFailed)
+    } finally {
+      clearTimeout(timer)
     }
   }
 
@@ -306,7 +379,49 @@ export class MatchReviewExecutor {
     }
   }
 
+  /**
+   * 进度事件最多每 500 毫秒发送一次
+   */
+  private _progressReporter(requestId: string | undefined) {
+    if (!requestId) {
+      return undefined
+    }
+
+    let lastSentAt = 0
+
+    return (progress: CompletionStreamProgress) => {
+      const now = Date.now()
+
+      if (now - lastSentAt < MATCH_REVIEW_PROGRESS_INTERVAL_MS) {
+        return
+      }
+
+      lastSentAt = now
+
+      const event: MatchReviewProgress = { requestId, ...progress }
+      this._context.ipc.sendEvent(this._context.namespace, 'review-progress', event)
+    }
+  }
+
+  private _promptSettings() {
+    const { customGuidance, additionalInstructions } = this._context.settings
+
+    return { customGuidance, additionalInstructions }
+  }
+
+  /**
+   * 缓存键包含模型参数与提示词的摘要，修改它们后会重新生成而不是返回旧结果
+   */
   private _cacheKey(request: MatchReviewCacheQuery) {
-    return `${request.gameId}:${request.focusPuuid}:${request.scope}:${request.locale}:${toMatchReviewTargetKey(request.target)}`
+    const provider = this._context.settings.providers.find(
+      (p) => p.id === request.target.providerId
+    )
+    const params = provider ? resolveMatchReviewModelParams(provider, request.target.model) : null
+    const fingerprint = createHash('sha1')
+      .update(JSON.stringify([params, this._promptSettings()]))
+      .digest('hex')
+      .slice(0, 12)
+
+    return `${request.gameId}:${request.focusPuuid}:${request.scope}:${request.locale}:${toMatchReviewTargetKey(request.target)}:${fingerprint}`
   }
 }

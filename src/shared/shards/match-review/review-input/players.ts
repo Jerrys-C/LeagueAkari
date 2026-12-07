@@ -11,6 +11,7 @@ import type {
   MatchReviewSide,
   MatchReviewVisionTimeline
 } from '../types'
+import { computeLaneTrades, findHeldGold, summarizeMovement } from './positioning'
 import {
   type NormalizedTimeline,
   type TimelineFrame,
@@ -35,6 +36,7 @@ export interface ReviewPlayerResolvers {
 
 export interface ReviewPlayerContext extends ReviewPlayerResolvers {
   gameId: number
+  mapId: number
   summary: LcuOrSgpGameSummary
   participants: MatchParticipant[]
   teams: TeamsAdapterResult
@@ -281,7 +283,13 @@ export function buildReviewPlayers(context: ReviewPlayerContext): MatchReviewPla
       itemTimings,
       skillOrder,
       vision,
-      turretPlates
+      turretPlates,
+
+      movement: summarizeMovement(frames, player.participantId, player.teamId, context.mapId),
+      laneTrades: detailed
+        ? computeLaneTrades(frames, player.participantId, opponent?.participantId ?? null)
+        : null,
+      heldGold: findHeldGold(frames, player.participantId)
     }
   })
 }

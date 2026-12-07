@@ -80,6 +80,25 @@
         {{ t('settings.matchHistory.aiReview.provider.fetchModels') }}
       </NButton>
     </div>
+
+    <!-- per-model parameters -->
+    <div v-if="provider.models.length" class="flex flex-col gap-1 pl-18">
+      <div v-for="model of provider.models" :key="model" class="flex items-center gap-2 text-xs">
+        <span class="text-la-fg/80 min-w-0 truncate">{{ model }}</span>
+        <span class="text-la-fg/40 min-w-0 flex-1 truncate">{{ describeParams(model) }}</span>
+        <NButton size="tiny" quaternary @click="editingModel = model">
+          {{ t('settings.matchHistory.aiReview.provider.modelParams') }}
+        </NButton>
+      </div>
+    </div>
+
+    <MatchReviewModelParamsModal
+      :show="editingModel !== null"
+      :model="editingModel ?? ''"
+      :params="editingParams"
+      @update:show="(value) => !value && (editingModel = null)"
+      @save="saveModelParams"
+    />
   </div>
 </template>
 
@@ -87,10 +106,16 @@
 import { useInstance } from '@renderer-shared/shards'
 import { MatchReviewRenderer } from '@renderer-shared/shards/match-review'
 import { useMatchReviewStore } from '@renderer-shared/shards/match-review/store'
-import type { MatchReviewProvider } from '@shared/shards/match-review'
+import {
+  type MatchReviewModelParams,
+  type MatchReviewProvider,
+  resolveMatchReviewModelParams
+} from '@shared/shards/match-review'
 import { useTranslation } from 'i18next-vue'
 import { NButton, NInput, NPopconfirm, NSelect, useMessage } from 'naive-ui'
 import { computed, ref, watch } from 'vue'
+
+import MatchReviewModelParamsModal from './MatchReviewModelParamsModal.vue'
 
 const { provider } = defineProps<{
   provider: MatchReviewProvider
@@ -146,6 +171,44 @@ const updateName = (value: string) => {
 
 const updateBaseUrl = (value: string) => {
   emit('update', { ...provider, baseUrl: value })
+}
+
+const editingModel = ref<string | null>(null)
+
+const editingParams = computed(() => {
+  return resolveMatchReviewModelParams(provider, editingModel.value ?? '')
+})
+
+const describeParams = (model: string) => {
+  const params = resolveMatchReviewModelParams(provider, model)
+  const parts = [
+    `temperature ${params.temperature ?? '-'}`,
+    `max_tokens ${params.maxTokens ?? '-'}`
+  ]
+
+  if (params.reasoningEffort) {
+    parts.push(`reasoning ${params.reasoningEffort}`)
+  }
+
+  if (Object.keys(params.extraBody).length) {
+    parts.push(`+${Object.keys(params.extraBody).join(', ')}`)
+  }
+
+  return parts.join(' · ')
+}
+
+// 传入 null 表示恢复默认参数
+const saveModelParams = (params: MatchReviewModelParams | null) => {
+  const model = editingModel.value
+
+  if (model === null) {
+    return
+  }
+
+  const { [model]: _previous, ...rest } = provider.modelParams
+
+  emit('update', { ...provider, modelParams: params ? { ...rest, [model]: params } : rest })
+  editingModel.value = null
 }
 
 const updateModels = (models: string[]) => {

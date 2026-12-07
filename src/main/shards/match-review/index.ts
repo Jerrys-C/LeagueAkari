@@ -1,10 +1,12 @@
 import { IAkariShardInitDispose, Shard } from '@shared/akari-shard'
 import {
+  DEFAULT_MATCH_REVIEW_GUIDANCE,
   filterValidMatchReviewTargets,
   matchReviewProvidersSchema,
   matchReviewTargetsSchema,
   normalizeMatchReviewProviders
 } from '@shared/shards/match-review'
+import { z } from 'zod'
 
 import { AkariIpcMain } from '../ipc'
 import { type AkariLogger, LoggerFactoryMain } from '../logger-factory'
@@ -56,6 +58,21 @@ export class MatchReviewMain implements IAkariShardInitDispose {
           default: this.settings.selectedTargets,
           schema: matchReviewTargetsSchema,
           transform: ({ value }) => filterValidMatchReviewTargets(value, this.settings.providers)
+        },
+        customGuidance: {
+          default: this.settings.customGuidance,
+          schema: z.string().nullable(),
+          // 清空或与内置版本相同时视为未自定义，之后内置版本更新也能生效
+          transform: ({ value }) => {
+            const trimmed = value?.trim()
+
+            return trimmed && trimmed !== DEFAULT_MATCH_REVIEW_GUIDANCE ? trimmed : null
+          }
+        },
+        additionalInstructions: {
+          default: this.settings.additionalInstructions,
+          schema: z.string(),
+          transform: ({ value }) => value.trim()
         }
       },
       this.settings
@@ -86,7 +103,9 @@ export class MatchReviewMain implements IAkariShardInitDispose {
 
     this._mobxUtils.propSync(MatchReviewMain.id, 'settings', this.settings, [
       'providers',
-      'selectedTargets'
+      'selectedTargets',
+      'customGuidance',
+      'additionalInstructions'
     ])
     this._mobxUtils.propSync(MatchReviewMain.id, 'state', this.state, ['apiKeyStatus'])
 

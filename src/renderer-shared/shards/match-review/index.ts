@@ -1,6 +1,7 @@
 import { Dep, IAkariShardInitDispose, Shard } from '@shared/akari-shard'
 import type {
   MatchReviewCacheQuery,
+  MatchReviewProgress,
   MatchReviewProvider,
   MatchReviewRequest,
   MatchReviewResponse,
@@ -48,6 +49,18 @@ export class MatchReviewRenderer implements IAkariShardInitDispose {
     return this._context.settingUtils.set(MATCH_REVIEW_MAIN_NAMESPACE, 'selectedTargets', targets)
   }
 
+  setCustomGuidance(value: string | null) {
+    return this._context.settingUtils.set(MATCH_REVIEW_MAIN_NAMESPACE, 'customGuidance', value)
+  }
+
+  setAdditionalInstructions(value: string) {
+    return this._context.settingUtils.set(
+      MATCH_REVIEW_MAIN_NAMESPACE,
+      'additionalInstructions',
+      value
+    )
+  }
+
   setApiKey(providerId: string, apiKey: string | null): Promise<void> {
     return this._context.ipc.call(MATCH_REVIEW_MAIN_NAMESPACE, 'setApiKey', providerId, apiKey)
   }
@@ -58,6 +71,13 @@ export class MatchReviewRenderer implements IAkariShardInitDispose {
 
   getCachedReview(query: MatchReviewCacheQuery): Promise<MatchReviewResponse | null> {
     return this._context.ipc.call(MATCH_REVIEW_MAIN_NAMESPACE, 'getCachedReview', query)
+  }
+
+  /**
+   * 订阅生成进度，在组件作用域结束时自动取消
+   */
+  onReviewProgress(fn: (progress: MatchReviewProgress) => void) {
+    return this._context.ipc.onEventVue(MATCH_REVIEW_MAIN_NAMESPACE, 'review-progress', fn)
   }
 
   review(request: MatchReviewRequest): Promise<MatchReviewResponse> {

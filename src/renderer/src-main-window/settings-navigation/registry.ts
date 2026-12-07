@@ -125,6 +125,8 @@ const destinations = {
   'match-history.load-count': { route: { tab: 'player-tabs' } },
   'match-history.ai-review': { route: { tab: 'player-tabs' } },
   'match-history.ai-review.providers': { route: { tab: 'player-tabs' } },
+  'match-history.ai-review.additional-instructions': { route: { tab: 'player-tabs' } },
+  'match-history.ai-review.custom-guidance': { route: { tab: 'player-tabs' } },
   'ongoing-game.common': { route: { tab: 'ongoing-game' } },
   'ongoing-game.enabled': { route: { tab: 'ongoing-game' } },
   'ongoing-game.auto-route': { route: { tab: 'ongoing-game' } },

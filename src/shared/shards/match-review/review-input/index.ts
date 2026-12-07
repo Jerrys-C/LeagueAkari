@@ -110,6 +110,7 @@ export function buildMatchReviewInput(
   const players = buildReviewPlayers({
     ...options,
     gameId: basicInfo.gameId,
+    mapId: basicInfo.mapId,
     summary,
     participants,
     teams,
@@ -125,7 +126,8 @@ export function buildMatchReviewInput(
     mapId: basicInfo.mapId,
     focusTeamId: focus.teamId,
     timeline,
-    teamIdOf: (participantId) => participantById.get(participantId)?.teamId ?? null
+    teamIdOf: (participantId) => participantById.get(participantId)?.teamId ?? null,
+    participantIds: participants.map((p) => p.participantId)
   })
 
   const allyTeam = teams.teamStatMap[focus.teamIdentifier]

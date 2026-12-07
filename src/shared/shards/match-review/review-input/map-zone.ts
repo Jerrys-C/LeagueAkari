@@ -60,6 +60,25 @@ export function classifyZone(
   return isBlueJungle === isBlue ? 'own-jungle' : 'enemy-jungle'
 }
 
+/**
+ * 以 perspectiveTeamId 一方的视角描述位置的纵深：0 为己方泉水，0.5 为地图中线，1 为敌方泉水。
+ * 三条线路与野区都大致沿 x + y 方向推进，因此用同一个比例描述
+ */
+export function mapDepth(
+  position: MapPosition | null | undefined,
+  perspectiveTeamId: number,
+  mapId: number
+) {
+  if (mapId !== SUMMONERS_RIFT_MAP_ID || !position) {
+    return null
+  }
+
+  const fromBlue = Math.min(1, Math.max(0, (position.x + position.y) / (2 * MAP_SIZE)))
+  const depth = perspectiveTeamId === BLUE_TEAM_ID ? fromBlue : 1 - fromBlue
+
+  return Math.round(depth * 100) / 100
+}
+
 export function distance(a: MapPosition, b: MapPosition) {
   return Math.hypot(a.x - b.x, a.y - b.y)
 }

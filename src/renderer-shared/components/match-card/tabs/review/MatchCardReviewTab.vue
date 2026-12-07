@@ -82,9 +82,16 @@
 
           <template v-else-if="activeEntry">
             <div v-if="activeEntry.state.status === 'loading'" :class="placeholderClass">
-              <div class="flex items-center gap-2">
-                <NSpin :size="16" />
-                <span>{{ t('matchCard.reviewTab.generating', { model: activeEntry.label }) }}</span>
+              <div class="flex flex-col items-center gap-1">
+                <div class="flex items-center gap-2">
+                  <NSpin :size="16" />
+                  <span>{{
+                    t('matchCard.reviewTab.generating', { model: activeEntry.label })
+                  }}</span>
+                </div>
+                <span class="text-la-fg/50 text-xs [font-variant-numeric:tabular-nums]">
+                  {{ describeProgress(activeEntry.state) }}
+                </span>
               </div>
             </div>
 
@@ -138,6 +145,7 @@ import {
   NTab,
   NTabs
 } from 'naive-ui'
+import { useIntervalFn } from '@vueuse/core'
 import { computed, reactive, ref, watch } from 'vue'
 
 import { useMatchCard } from '../../context'
@@ -145,7 +153,13 @@ import MatchCardReviewComparison from './MatchCardReviewComparison.vue'
 import MatchCardReviewResult from './MatchCardReviewResult.vue'
 
 type TargetState =
-  | { status: 'loading' }
+  | {
+      status: 'loading'
+      requestId: string
+      startedAt: number
+      reasoningChars: number
+      contentChars: number
+    }
   | { status: 'done'; response: MatchReviewResponse }
   | { status: 'error'; message: string }
 
@@ -270,10 +284,43 @@ const pendingTargets = computed(() => {
   })
 })
 
+// 每秒刷新一次已用时间
+const now = ref(Date.now())
+
+useIntervalFn(() => {
+  now.value = Date.now()
+}, 1000)
+
+const describeProgress = (state: Extract<TargetState, { status: 'loading' }>) => {
+  const elapsed = Math.max(0, Math.round((now.value - state.startedAt) / 1000))
+
+  if (state.contentChars > 0) {
+    return t('matchCard.reviewTab.progress.writing', { elapsed, count: state.contentChars })
+  }
+
+  if (state.reasoningChars > 0) {
+    return t('matchCard.reviewTab.progress.reasoning', { elapsed, count: state.reasoningChars })
+  }
+
+  return t('matchCard.reviewTab.progress.waiting', { elapsed })
+}
+
+// 主进程按 requestId 推送生成进度
+matchReview.onReviewProgress((progress) => {
+  for (const state of Object.values(states)) {
+    if (state.status === 'loading' && state.requestId === progress.requestId) {
+      state.reasoningChars = progress.reasoningChars
+      state.contentChars = progress.contentChars
+    }
+  }
+})
+
 const describeError = (error: any) => {
   switch (error?.code) {
     case MATCH_REVIEW_ERROR_CODES.notConfigured:
       return t('matchCard.reviewTab.notConfigured')
+    case MATCH_REVIEW_ERROR_CODES.timeout:
+      return t('matchCard.reviewTab.errors.timeout', { reason: error.message })
     case MATCH_REVIEW_ERROR_CODES.outputTruncated:
       return t('matchCard.reviewTab.errors.outputTruncated')
     case MATCH_REVIEW_ERROR_CODES.invalidResponse:
@@ -333,14 +380,28 @@ const runTarget = async (target: MatchReviewTarget, regenerate: boolean) => {
     return
   }
 
-  states[key] = { status: 'loading' }
+  const requestId = crypto.randomUUID()
+
+  states[key] = {
+    status: 'loading',
+    requestId,
+    startedAt: Date.now(),
+    reasoningChars: 0,
+    contentChars: 0
+  }
 
   if (!activeKey.value || !activeEntry.value) {
     activeKey.value = toMatchReviewTargetKey(target)
   }
 
   try {
-    const response = await matchReview.review({ ...query, target, input, regenerate })
+    const response = await matchReview.review({
+      ...query,
+      target,
+      input,
+      regenerate,
+      requestId
+    })
     states[key] = { status: 'done', response }
   } catch (error) {
     states[key] = { status: 'error', message: describeError(error) }

@@ -208,6 +208,38 @@ settings:
         clear: 清除
         remove: 删除
         removeConfirm: '删除供应商「{{name}}」及其 API Key？'
+        modelParams: 参数
+      params:
+        title: '{{model}} 的请求参数'
+        notSent: 不发送
+        temperature: 越低结果越稳定。推理模型（o 系列、GPT-5 等）通常不支持，可清空
+        maxTokens: 最大输出长度。复盘所有人时输出较长，建议不低于 8192
+        reasoningEffort: 推理深度，仅支持该参数的模型有效。越高越慢、费用越高
+        jsonMode: 要求模型输出 JSON
+        jsonModes:
+          auto: 自动（不支持时去掉）
+          on: 始终发送
+          off: 不发送
+        timeoutLabel: 超时（秒）
+        timeout: 整个请求的最长等待时间（30–3600 秒）。推理模型分析整局数据可能需要几分钟，经常超时可以调大
+        stream: 流式接收。生成过程中持续返回数据，可以显示进度，并避免代理因长时间无响应断开连接。个别服务不支持时可关闭
+        extraBodyLabel: 额外请求参数（JSON）
+        extraBody: 原样合并到请求体，用于各家特有参数，例如通义千问的 enable_thinking、智谱的 thinking
+        extraBodyNotObject: 必须是 JSON 对象
+        reset: 恢复默认
+      prompt:
+        additional:
+          label: 附加要求
+          description: 追加到提示词中的个人要求，例如「评分更严格」「重点分析打野的节奏」。内置提示词更新后仍会生效
+          placeholder: 例如：重点分析我的对线和团战站位，建议尽量具体
+        guidance:
+          label: 自定义复盘指导
+          description: 替换内置的分析方法、归责原则和评分尺度。数据说明和输出格式由程序固定附加，以保证结果能被正确解析
+          restore: 恢复默认
+        fixed:
+          show: 查看固定部分
+          hide: 收起固定部分
+          description: 以下内容始终附加在提示词末尾，不可修改
   ongoingGame:
     title: 对局
     titleCommon: 对局

@@ -192,6 +192,16 @@ export const mainWindowTargets = [
         id: 'match-history.ai-review.providers',
         labelKey: 'settings.matchHistory.aiReview.providers.label',
         descriptionKey: 'settings.matchHistory.aiReview.providers.description'
+      },
+      {
+        id: 'match-history.ai-review.additional-instructions',
+        labelKey: 'settings.matchHistory.aiReview.prompt.additional.label',
+        descriptionKey: 'settings.matchHistory.aiReview.prompt.additional.description'
+      },
+      {
+        id: 'match-history.ai-review.custom-guidance',
+        labelKey: 'settings.matchHistory.aiReview.prompt.guidance.label',
+        descriptionKey: 'settings.matchHistory.aiReview.prompt.guidance.description'
       }
     ]
   },
