@@ -73,11 +73,16 @@
       <MatchCardEventsTab v-else-if="selectedTab === 'events'" />
       <MatchCardTimelineTab v-else-if="selectedTab === 'timeline'" />
       <MatchCardBuildsTab v-else-if="selectedTab === 'builds'" />
+      <MatchCardReviewTab
+        v-else-if="selectedTab === 'review' && matchReview"
+        :match-review="matchReview"
+      />
     </KeepAlive>
   </div>
 </template>
 
 <script lang="ts" setup>
+import { useOptionalMatchReview } from '@renderer-shared/shards/match-review/injection'
 import { Games24Filled, Replay20Filled, Replay20Regular } from '@vicons/fluent'
 import { useTranslation } from 'i18next-vue'
 import { NButton, NIcon } from 'naive-ui'
@@ -90,6 +95,7 @@ import MatchCardDetailsTab from './tabs/MatchCardDetailsTab.vue'
 import MatchCardEventsTab from './tabs/MatchCardEventsTab.vue'
 import MatchCardRunesTab from './tabs/MatchCardRunesTab.vue'
 import MatchCardSummaryTab from './tabs/MatchCardSummaryTab.vue'
+import MatchCardReviewTab from './tabs/review/MatchCardReviewTab.vue'
 import MatchCardTimelineTab from './tabs/timeline/MatchCardTimelineTab.vue'
 import { useCardBorderClass } from './utils/theme'
 import TabSwitch from './widgets/TabSwitch.vue'
@@ -106,6 +112,7 @@ const {
   dryRunOngoingGame
 } = useMatchCard()
 const { t } = useTranslation()
+const matchReview = useOptionalMatchReview()
 
 const selfStats = computed(() => {
   return participants.value.find((s) => s.puuid === puuid.value)
@@ -151,6 +158,11 @@ const tabs = computed(() => {
     {
       label: t('matchCard.tabs.timeline'),
       value: 'timeline'
+    },
+    {
+      label: t('matchCard.tabs.review'),
+      value: 'review',
+      show: Boolean(matchReview) && basicInfo.value.isTwoTeam && Boolean(selfStats.value)
     }
   ].filter((tab) => tab.show ?? true)
 })

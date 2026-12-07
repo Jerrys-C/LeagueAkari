@@ -181,6 +181,21 @@ export const mainWindowTargets = [
     ]
   },
   {
+    groupKeys: ['settings.matchHistory.title', 'settings.matchHistory.aiReview.title'],
+    targets: [
+      {
+        id: 'match-history.ai-review',
+        labelKey: 'settings.matchHistory.aiReview.title',
+        searchable: false
+      },
+      {
+        id: 'match-history.ai-review.providers',
+        labelKey: 'settings.matchHistory.aiReview.providers.label',
+        descriptionKey: 'settings.matchHistory.aiReview.providers.description'
+      }
+    ]
+  },
+  {
     groupKeys: ['settings.ongoingGame.title', 'settings.ongoingGame.titleCommon'],
     targets: [
       {

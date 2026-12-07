@@ -83,6 +83,7 @@ matchCard:
     events: 事件
     builds: 构建
     timeline: 时间线
+    review: AI 复盘
   replay:
     download: 下载回放
     watch: 观看回放
@@ -168,6 +169,57 @@ matchCard:
       power: 法力值
       powerRegen: 法力回复
       spellVamp: 法术吸血 %
+  reviewTab:
+    scope:
+      self: 只看自己
+      team: 我方队伍
+      all: 全部玩家
+    generate: 生成复盘
+    regenerate: 重新生成
+    retry: 重试
+    generating: '{{model}} 正在生成复盘，可能需要几十秒…'
+    selectModels: 选择发送给哪些模型
+    generateMany_other: '生成复盘（{{count}} 个模型）'
+    generatedBy: '{{model}} · {{time}} 生成'
+    empty: 选择复盘范围和模型后点击「生成复盘」，AI 会根据本局数据给出评分与总结。选择多个模型时会并行生成，便于对比
+    noTimeline: 未能加载时间线，复盘将缺少对线差与关键事件信息
+    notConfigured: 尚未配置 AI 复盘。请在 设置 → 战绩页面 → AI 复盘 中添加模型供应商并填写模型
+    unsupported: 该对局不支持 AI 复盘
+    gameSummary: 对局总结
+    keyMoments: 关键节点
+    decidingFactors: 胜负关键
+    favorable: 有利
+    unfavorable: 不利
+    responsible: 主要责任人
+    evidence: 依据：
+    confidence:
+      high: 证据充分
+      medium: 较可能
+      low: 推测
+    impact: 胜负影响
+    impactDescription: 该玩家对我方胜负的影响，范围 -100 ~ 100。对我方玩家而言，负数代表拖累了我方；对敌方玩家而言，正数代表帮助敌方取胜
+    keyMistakes: 关键失误
+    comparison:
+      tab: 对比
+      title: 各模型评分对比
+      player: 玩家
+      hint: 每格为「评分 胜负影响」。不同模型对同一玩家的结论差异较大时，说明证据不足，建议参考依据充分的结论
+    minute: '{{minute}} 分钟'
+    strengths: 亮点
+    weaknesses: 不足
+    suggestions: 建议
+    disclaimer: 以上内容由 AI 根据对局数据生成，仅供参考
+    dimensions:
+      laning: 对线
+      combat: 团战
+      farming: 发育
+      vision: 视野
+      objectives: 资源
+    errors:
+      requestFailed: '请求失败：{{reason}}'
+      invalidResponse: 模型返回的内容无法解析，请重试或更换模型
+      outputTruncated: 模型输出超出了长度上限被截断。可以缩小复盘范围，或更换输出上限更高的模型
+      unknown: '生成失败：{{reason}}'
   eventsTab:
     start: 开始游戏
     end: 结束游戏

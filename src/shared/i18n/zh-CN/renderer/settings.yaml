@@ -181,6 +181,33 @@ settings:
     showJunglePathing:
       label: 启用打野偏好
       description: 在战绩页面展示打野偏好入口与分析卡片
+    aiReview:
+      title: AI 复盘
+      providers:
+        label: 模型供应商
+        description: 支持任意 OpenAI 兼容接口，每个供应商可添加多个模型。生成复盘时会将对局数据（不含召唤师名）发送给所选模型
+        add: 添加供应商
+        custom: 自定义
+        customName: 自定义供应商
+        empty: 尚未添加供应商
+      provider:
+        namePlaceholder: 名称
+        baseUrl: 接口地址
+        models: 模型
+        modelsPlaceholder: 输入模型名称后回车，或点击「获取模型」
+        fetchModels: 获取模型
+        fetchModelsSuccess_other: '连接成功，获取到 {{count}} 个模型'
+        fetchModelsFailed: '获取模型失败：{{reason}}'
+        apiKeyPlaceholder: 输入 API Key（本地模型可留空）
+        apiKeySaved: 已保存，输入新的 Key 以替换
+        apiKeyMissing: 未设置 API Key
+        apiKeyEncrypted: API Key 已加密保存
+        apiKeyPlain: 系统不支持凭据加密，API Key 以明文保存
+        apiKeySavedMessage: API Key 已保存
+        save: 保存
+        clear: 清除
+        remove: 删除
+        removeConfirm: '删除供应商「{{name}}」及其 API Key？'
   ongoingGame:
     title: 对局
     titleCommon: 对局

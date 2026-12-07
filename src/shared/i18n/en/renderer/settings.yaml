@@ -181,6 +181,34 @@ settings:
     showJunglePathing:
       label: Enable Jungle Pathing
       description: Show jungle pathing entry and analysis card on match history pages.
+    aiReview:
+      title: AI Review
+      providers:
+        label: Model Providers
+        description: Any OpenAI-compatible API is supported, and each provider can have several models. Generating a review sends the game data (without summoner names) to the selected models.
+        add: Add Provider
+        custom: Custom
+        customName: Custom Provider
+        empty: No providers yet
+      provider:
+        namePlaceholder: Name
+        baseUrl: Base URL
+        models: Models
+        modelsPlaceholder: Type a model name and press Enter, or click "Fetch Models"
+        fetchModels: Fetch Models
+        fetchModelsSuccess_one: 'Connected, found {{count}} model'
+        fetchModelsSuccess_other: 'Connected, found {{count}} models'
+        fetchModelsFailed: 'Failed to fetch models: {{reason}}'
+        apiKeyPlaceholder: Enter API key (optional for local models)
+        apiKeySaved: Saved. Enter a new key to replace it
+        apiKeyMissing: No API key
+        apiKeyEncrypted: API key stored encrypted
+        apiKeyPlain: Credential encryption is unavailable, API key stored in plain text
+        apiKeySavedMessage: API key saved
+        save: Save
+        clear: Clear
+        remove: Remove
+        removeConfirm: 'Remove provider "{{name}}" and its API key?'
   ongoingGame:
     title: Ongoing Game
     titleCommon: Ongoing Game

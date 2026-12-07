@@ -50,6 +50,7 @@ import {
 import { AppCommonRenderer } from '@renderer-shared/shards/app-common'
 import { useAppCommonStore } from '@renderer-shared/shards/app-common/store'
 import { useLeagueClientStore } from '@renderer-shared/shards/league-client/store'
+import { MatchReviewRenderer, provideMatchReview } from '@renderer-shared/shards/match-review'
 import { SetupInAppScope } from '@renderer-shared/shards/setup-in-app-scope/setup-in-app-scope-component'
 import { useSgpStore } from '@renderer-shared/shards/sgp/store'
 import { greeting } from '@renderer-shared/utils/greeting'
@@ -81,6 +82,8 @@ const leagueClient = useLeagueClientStore()
 const sgp = useSgpStore()
 const playerTabs = useInstance(PlayerTabsRenderer)
 const { navigateToTabByPuuidAndSgpServerId } = playerTabs.useNavigateToTab()
+
+provideMatchReview(useInstance(MatchReviewRenderer))
 
 const { t } = useTranslation()
 const router = useRouter()
